@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, CheckCircle2 } from 'lucide-react';
 
-export default function ApplyModal({ job, subscriberEmail, onClose, onSubmit, onOpenPrivacy }) {
+export default function ApplyModal({ job, subscriberEmail, onClose, onSubmit }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState(subscriberEmail || '');
   const [contact, setContact] = useState('');
@@ -155,9 +155,13 @@ export default function ApplyModal({ job, subscriberEmail, onClose, onSubmit, on
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>
                 I agree to share my contact details for this role under the{' '}
-                <button type="button" className="text-link" onClick={onOpenPrivacy}>
+                <a href="#/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-link">
                   Privacy Policy
-                </button>.
+                </a>{' '}
+                and{' '}
+                <a href="#/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="text-link">
+                  Terms &amp; Conditions
+                </a>.
               </span>
             </label>
 

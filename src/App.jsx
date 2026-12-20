@@ -29,12 +29,16 @@ import CookieBanner from './components/CookieBanner';
 import SubscribeModal from './components/SubscribeModal';
 import ApplyModal from './components/ApplyModal';
 import AdminPortal from './pages/AdminPortal';
+import LegalPage from './pages/LegalPage';
 
 const PAGE_SIZE = 6;
 
 function parseRoute() {
   const hash = window.location.hash || '';
   if (hash === '#/portal-admin') return { page: 'admin' };
+  if (hash === '#/privacy-policy') return { page: 'legal', doc: 'privacy' };
+  if (hash === '#/terms-and-conditions') return { page: 'legal', doc: 'terms' };
+  if (hash === '#/refund-policy') return { page: 'legal', doc: 'refund' };
   const match = hash.match(/^#\/jobs\/([^/?#]+)$/);
   if (match) return { page: 'job', id: decodeURIComponent(match[1]) };
   return { page: 'home' };
@@ -242,6 +246,12 @@ export default function App() {
           onSaveJobs={handleSaveJobs}
           onResetJobs={handleResetJobs}
           onBackHome={() => navigate('#/')}
+        />
+      ) : route.page === 'legal' ? (
+        <LegalPage
+          docKey={route.doc}
+          onBackHome={() => navigate('#/')}
+          onNavigate={navigate}
         />
       ) : route.page === 'job' ? (
         <main className="container job-detail-page">
@@ -519,9 +529,36 @@ export default function App() {
 
           <div className="footer-links">
             <button type="button" className="footer-link" onClick={() => setLegalDoc('pricing')}>Pricing</button>
-            <button type="button" className="footer-link" onClick={() => setLegalDoc('terms')}>Terms</button>
-            <button type="button" className="footer-link" onClick={() => setLegalDoc('privacy')}>Privacy</button>
-            <button type="button" className="footer-link" onClick={() => setLegalDoc('refund')}>Refund Policy</button>
+            <a
+              href="#/privacy-policy"
+              className="footer-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('#/privacy-policy');
+              }}
+            >
+              Privacy Policy
+            </a>
+            <a
+              href="#/terms-and-conditions"
+              className="footer-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('#/terms-and-conditions');
+              }}
+            >
+              Terms &amp; Conditions
+            </a>
+            <a
+              href="#/refund-policy"
+              className="footer-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('#/refund-policy');
+              }}
+            >
+              Refund Policy
+            </a>
             <button type="button" className="footer-link" onClick={() => setCookieVisible(true)}>Cookie Settings</button>
           </div>
         </div>
@@ -550,13 +587,12 @@ export default function App() {
         subscriberEmail={subscription?.email}
         onClose={() => setApplyJob(null)}
         onSubmit={handleSubmitApplication}
-        onOpenPrivacy={() => setLegalDoc('privacy')}
       />
 
       <CookieBanner
         visible={cookieVisible}
         onChoose={handleCookieChoice}
-        onOpenPrivacy={() => setLegalDoc('privacy')}
+        onOpenPrivacy={() => navigate('#/privacy-policy')}
       />
     </div>
   );

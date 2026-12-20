@@ -74,6 +74,16 @@ export default function SubscribeModal({ open, onClose, onActivated }) {
             <Lock size={15} /> Continue to Checkout — $9/mo
           </button>
           <p className="form-hint">
+            By continuing, you agree to our{' '}
+            <a href="#/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="text-link">
+              Terms &amp; Conditions
+            </a>{' '}
+            and{' '}
+            <a href="#/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-link">
+              Privacy Policy
+            </a>.
+          </p>
+          <p className="form-hint">
             Interactive preview: activates instant demo access locally without charging a card.
           </p>
         </form>
