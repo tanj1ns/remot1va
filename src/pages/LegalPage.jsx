@@ -144,9 +144,18 @@ const LEGAL_PAGES = {
   }
 };
 
-export default function LegalPage({ docKey, supportEmail = 'support@remot1va.com', onBackHome, onNavigate }) {
+export default function LegalPage({
+  docKey,
+  supportEmail = 'support@remot1va.com',
+  monthlyPrice = '$9/mo',
+  onBackHome,
+  onNavigate
+}) {
   const page = LEGAL_PAGES[docKey] || LEGAL_PAGES.privacy;
-  const replaceEmail = (text) => String(text).replaceAll('support@remot1va.com', supportEmail);
+  const formatText = (text) =>
+    String(text)
+      .replaceAll('support@remot1va.com', supportEmail)
+      .replaceAll('$9 USD per month', `${monthlyPrice} (${monthlyPrice.replace(/\/mo$/i, '')} per month)`);
 
   return (
     <main className="container legal-page">
@@ -198,12 +207,12 @@ export default function LegalPage({ docKey, supportEmail = 'support@remot1va.com
             <section key={section.heading} className="legal-section">
               <h2>{section.heading}</h2>
               {section.paragraphs?.map((p, i) => (
-                <p key={i}>{replaceEmail(p)}</p>
+                <p key={i}>{formatText(p)}</p>
               ))}
               {section.list && (
                 <ul>
                   {section.list.map((item, i) => (
-                    <li key={i}>{replaceEmail(item)}</li>
+                    <li key={i}>{formatText(item)}</li>
                   ))}
                 </ul>
               )}

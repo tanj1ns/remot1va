@@ -1,15 +1,3 @@
-export function safeHref(raw) {
-  if (!raw) return '#';
-  const s = String(raw).trim();
-  if (!s) return '#';
-  if (s.startsWith('#') || s.startsWith('./') || s.startsWith('../') || s.startsWith('/')) return s;
-  try {
-    const parsed = new URL(s);
-    if (['https:', 'http:', 'mailto:', 'tel:'].includes(parsed.protocol)) return s;
-  } catch {}
-  return '#';
-}
-
 export async function sha256Hex(str) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
   return Array.from(new Uint8Array(buf))

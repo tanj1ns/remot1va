@@ -29,13 +29,22 @@ const PAGE_SIZE = 6;
 
 function parseRoute() {
   const hash = window.location.hash || '';
+  if (hash) {
+    if (hash === '#/portal-admin') return { page: 'admin' };
+    if (hash === '#/privacy-policy') return { page: 'legal', doc: 'privacy' };
+    if (hash === '#/terms-and-conditions') return { page: 'legal', doc: 'terms' };
+    if (hash === '#/refund-policy') return { page: 'legal', doc: 'refund' };
+    const hashJob = hash.match(/^#\/jobs\/([^/?#]+)$/);
+    if (hashJob) return { page: 'job', id: decodeURIComponent(hashJob[1]) };
+    return { page: 'home' };
+  }
   const path = window.location.pathname || '/';
-  if (hash === '#/portal-admin' || path === '/portal-admin') return { page: 'admin' };
-  if (hash === '#/privacy-policy' || path === '/privacy-policy') return { page: 'legal', doc: 'privacy' };
-  if (hash === '#/terms-and-conditions' || path === '/terms-and-conditions') return { page: 'legal', doc: 'terms' };
-  if (hash === '#/refund-policy' || path === '/refund-policy') return { page: 'legal', doc: 'refund' };
-  const match = hash.match(/^#\/jobs\/([^/?#]+)$/) || path.match(/^\/jobs\/([^/?#]+)$/);
-  if (match) return { page: 'job', id: decodeURIComponent(match[1]) };
+  if (path === '/portal-admin') return { page: 'admin' };
+  if (path === '/privacy-policy') return { page: 'legal', doc: 'privacy' };
+  if (path === '/terms-and-conditions') return { page: 'legal', doc: 'terms' };
+  if (path === '/refund-policy') return { page: 'legal', doc: 'refund' };
+  const pathJob = path.match(/^\/jobs\/([^/?#]+)$/);
+  if (pathJob) return { page: 'job', id: decodeURIComponent(pathJob[1]) };
   return { page: 'home' };
 }
 
@@ -90,6 +99,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (checkoutBanner !== 'success' || subscription?.active) return undefined;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const res = await api.getAccess();
+        if (res.subscriber?.active) {
+          setSubscription(res.subscriber);
+          setCheckoutBanner('');
+          window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+          clearInterval(timer);
+          return;
+        }
+      } catch {}
+      if (attempts >= 5) clearInterval(timer);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [checkoutBanner, subscription]);
+
+  useEffect(() => {
     const onHash = () => {
       setRoute(parseRoute());
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -117,6 +146,12 @@ export default function App() {
   }
 
   function navigate(hash) {
+    if (window.location.pathname !== '/' && !window.location.hostname.endsWith('github.io')) {
+      window.history.replaceState(null, '', '/' + hash);
+      setRoute(parseRoute());
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
     window.location.hash = hash;
   }
 
@@ -597,6 +632,7 @@ export default function App() {
 
       <LegalModal
         docKey={legalDoc}
+        monthlyPrice={siteConfig.monthlyPrice}
         onClose={() => setLegalDoc(null)}
         onOpenSubscribe={() => {
           setPendingApplyJob(null);

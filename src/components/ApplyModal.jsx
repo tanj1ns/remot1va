@@ -12,18 +12,24 @@ export default function ApplyModal({ job, subscriberEmail, onClose, onSubmit }) 
   const [sent, setSent] = useState(false);
   const openedAtRef = useRef(Date.now());
 
+  const jobId = job?.id || null;
+
   useEffect(() => {
-    if (!job) return undefined;
+    if (!jobId) return;
     openedAtRef.current = Date.now();
     setEmail(subscriberEmail || '');
     setError('');
     setSent(false);
+  }, [jobId, subscriberEmail]);
+
+  useEffect(() => {
+    if (!jobId) return undefined;
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [job, subscriberEmail, onClose]);
+  }, [jobId, onClose]);
 
   if (!job) return null;
 

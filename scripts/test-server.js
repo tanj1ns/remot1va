@@ -142,6 +142,32 @@ async function run() {
     assert.equal(subsRes.subscribers.length, 1);
     assert.equal(subsRes.subscribers[0].status, 'active');
 
+    // 7. Direct /jobs/:id redirects to hash route so relative ./ assets work
+    const jobRedirect = await fetch(`${base}/jobs/job-01`, { redirect: 'manual' });
+    assert.equal(jobRedirect.status, 302);
+    assert.equal(jobRedirect.headers.get('location'), '/#/jobs/job-01');
+
+    // 8. External webhook pre-activates an email before registration, and user claims password cleanly
+    const prePayload = JSON.stringify({ event: 'subscription_created', email: 'external@example.com' });
+    const preSig = crypto
+      .createHmac('sha256', process.env.PAYMENT_WEBHOOK_SECRET)
+      .update(prePayload)
+      .digest('hex');
+    const preHook = await fetch(`${base}/api/webhooks/payment`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Signature': preSig },
+      body: prePayload
+    });
+    assert.equal(preHook.status, 200);
+
+    const claimRes = await fetch(`${base}/api/access/auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'external@example.com', password: 'newpassword123', mode: 'register' })
+    }).then((r) => r.json());
+    assert.equal(claimRes.ok, true);
+    assert.equal(claimRes.subscriber.active, true);
+
     console.log('ALL SERVER INTEGRATION TESTS PASSED!');
   } finally {
     server.close();

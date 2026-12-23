@@ -181,6 +181,12 @@ function createServer({ dbPath } = {}) {
         res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end('Method Not Allowed');
       }
+      // Redirect 2-segment direct job links to root hash route so relative ./ assets resolve cleanly
+      const directJob = pathname.match(/^\/jobs\/([^/]+)\/?$/);
+      if (directJob) {
+        res.writeHead(302, { Location: `/#/jobs/${encodeURIComponent(decodeURIComponent(directJob[1]))}` });
+        return res.end();
+      }
       return serveStatic(req, res, pathname);
     }
 
@@ -225,14 +231,12 @@ function createServer({ dbPath } = {}) {
                WHERE id = ?`
             ).run(parsed.provider, parsed.customerId || '', parsed.subId || '', renewsAt, now, row.id);
           } else if (parsed.email) {
-            // Subscriber paid via external link before creating an account
-            const tempHash = hashPassword(Math.random().toString(36).slice(2) + Date.now());
+            // Subscriber paid via external link before creating an account; empty password_hash allows first-time claim
             db.prepare(
               `INSERT INTO subscribers (email, password_hash, status, plan, provider, provider_customer_id, provider_subscription_id, renews_at, created_at, updated_at)
-               VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)`
+               VALUES (?, '', 'active', ?, ?, ?, ?, ?, ?, ?)`
             ).run(
               parsed.email,
-              tempHash,
               `Monthly Pass (${getMonthlyPriceLabel()})`,
               parsed.provider,
               parsed.customerId || '',
@@ -335,11 +339,28 @@ function createServer({ dbPath } = {}) {
         let subRow = existing;
 
         if (mode === 'login') {
-          if (!existing || !verifyPassword(password, existing.password_hash)) {
+          if (!existing) {
+            return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
+          }
+          if (!existing.password_hash) {
+            return sendJson(res, 409, {
+              ok: false,
+              error: 'Your pass is active! Click "Get access" with this email to set your password.'
+            });
+          }
+          if (!verifyPassword(password, existing.password_hash)) {
             return sendJson(res, 401, { ok: false, error: 'Invalid email or password.' });
           }
         } else if (existing) {
-          if (!verifyPassword(password, existing.password_hash)) {
+          if (!existing.password_hash) {
+            // First-time password claim for an account pre-activated by payment webhook
+            db.prepare('UPDATE subscribers SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+              hashPassword(password),
+              new Date().toISOString(),
+              existing.id
+            );
+            subRow = db.prepare('SELECT * FROM subscribers WHERE id = ?').get(existing.id);
+          } else if (!verifyPassword(password, existing.password_hash)) {
             return sendJson(res, 409, {
               ok: false,
               error: 'An account with this email already exists. Use "Sign in" with your password.'

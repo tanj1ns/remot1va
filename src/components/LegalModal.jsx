@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { X, Check } from 'lucide-react';
 
-export default function LegalModal({ docKey, onClose, onOpenSubscribe }) {
+export default function LegalModal({ docKey, monthlyPrice = '$9/mo', onClose, onOpenSubscribe }) {
   useEffect(() => {
     if (!docKey) return undefined;
     const onKey = (e) => {
@@ -33,7 +33,7 @@ export default function LegalModal({ docKey, onClose, onOpenSubscribe }) {
                 <h3>Monthly Membership</h3>
               </div>
               <div className="pricing-amount">
-                <span className="mono">$9</span>
+                <span className="mono">{monthlyPrice.replace(/\/mo$/i, '')}</span>
                 <span className="pricing-period">/ month</span>
               </div>
             </div>

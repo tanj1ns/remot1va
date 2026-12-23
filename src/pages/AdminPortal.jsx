@@ -30,6 +30,7 @@ export default function AdminPortal({ jobs, onRefreshJobs, onBackHome }) {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
+  const [adminError, setAdminError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const [applications, setApplications] = useState([]);
@@ -163,21 +164,36 @@ export default function AdminPortal({ jobs, onRefreshJobs, onBackHome }) {
   }
 
   async function toggleStatus(job) {
-    await api.adminUpdateJob(job.id, {
-      status: job.status === 'hidden' ? 'active' : 'hidden'
-    });
-    await onRefreshJobs();
+    setAdminError('');
+    try {
+      await api.adminUpdateJob(job.id, {
+        status: job.status === 'hidden' ? 'active' : 'hidden'
+      });
+      await onRefreshJobs();
+    } catch (err) {
+      setAdminError(err.message || 'Unable to update job status.');
+    }
   }
 
   async function deleteJob(id) {
-    await api.adminDeleteJob(id);
-    await onRefreshJobs();
+    setAdminError('');
+    try {
+      await api.adminDeleteJob(id);
+      await onRefreshJobs();
+    } catch (err) {
+      setAdminError(err.message || 'Unable to delete job.');
+    }
   }
 
   async function toggleSubscriber(sub) {
-    const next = sub.status === 'active' ? 'inactive' : 'active';
-    await api.adminSetSubscriberStatus(sub.id, next);
-    await loadAdminLists();
+    setAdminError('');
+    try {
+      const next = sub.status === 'active' ? 'inactive' : 'active';
+      await api.adminSetSubscriberStatus(sub.id, next);
+      await loadAdminLists();
+    } catch (err) {
+      setAdminError(err.message || 'Unable to update subscriber.');
+    }
   }
 
   if (checking) {
@@ -280,6 +296,8 @@ export default function AdminPortal({ jobs, onRefreshJobs, onBackHome }) {
           Subscribers ({subscribers.length})
         </button>
       </div>
+
+      {adminError && <p className="form-error" role="alert" style={{ marginBottom: 14 }}>{adminError}</p>}
 
       {tab === 'jobs' && (
         <>
