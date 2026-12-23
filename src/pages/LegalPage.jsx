@@ -144,8 +144,9 @@ const LEGAL_PAGES = {
   }
 };
 
-export default function LegalPage({ docKey, onBackHome, onNavigate }) {
+export default function LegalPage({ docKey, supportEmail = 'support@remot1va.com', onBackHome, onNavigate }) {
   const page = LEGAL_PAGES[docKey] || LEGAL_PAGES.privacy;
+  const replaceEmail = (text) => String(text).replaceAll('support@remot1va.com', supportEmail);
 
   return (
     <main className="container legal-page">
@@ -197,12 +198,12 @@ export default function LegalPage({ docKey, onBackHome, onNavigate }) {
             <section key={section.heading} className="legal-section">
               <h2>{section.heading}</h2>
               {section.paragraphs?.map((p, i) => (
-                <p key={i}>{p}</p>
+                <p key={i}>{replaceEmail(p)}</p>
               ))}
               {section.list && (
                 <ul>
                   {section.list.map((item, i) => (
-                    <li key={i}>{item}</li>
+                    <li key={i}>{replaceEmail(item)}</li>
                   ))}
                 </ul>
               )}

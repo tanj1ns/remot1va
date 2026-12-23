@@ -14,15 +14,9 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from './data/jobs';
 import {
-  loadJobs,
-  saveJobs,
-  resetJobsToSeed,
-  loadSubscription,
-  activateSubscription,
-  clearSubscription,
-  loadApplications,
-  submitApplication
+  loadJobs as loadStaticJobs
 } from './utils/store';
+import { api } from './utils/api';
 import { clearCookie, getCookie, setCookie } from './utils/security';
 import LegalModal from './components/LegalModal';
 import CookieBanner from './components/CookieBanner';
@@ -35,11 +29,12 @@ const PAGE_SIZE = 6;
 
 function parseRoute() {
   const hash = window.location.hash || '';
-  if (hash === '#/portal-admin') return { page: 'admin' };
-  if (hash === '#/privacy-policy') return { page: 'legal', doc: 'privacy' };
-  if (hash === '#/terms-and-conditions') return { page: 'legal', doc: 'terms' };
-  if (hash === '#/refund-policy') return { page: 'legal', doc: 'refund' };
-  const match = hash.match(/^#\/jobs\/([^/?#]+)$/);
+  const path = window.location.pathname || '/';
+  if (hash === '#/portal-admin' || path === '/portal-admin') return { page: 'admin' };
+  if (hash === '#/privacy-policy' || path === '/privacy-policy') return { page: 'legal', doc: 'privacy' };
+  if (hash === '#/terms-and-conditions' || path === '/terms-and-conditions') return { page: 'legal', doc: 'terms' };
+  if (hash === '#/refund-policy' || path === '/refund-policy') return { page: 'legal', doc: 'refund' };
+  const match = hash.match(/^#\/jobs\/([^/?#]+)$/) || path.match(/^\/jobs\/([^/?#]+)$/);
   if (match) return { page: 'job', id: decodeURIComponent(match[1]) };
   return { page: 'home' };
 }
@@ -51,13 +46,22 @@ export default function App() {
     return current === 'light' ? 'light' : 'dark';
   });
 
-  const [jobs, setJobs] = useState(() => loadJobs());
+  const [jobs, setJobs] = useState(() => loadStaticJobs());
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [page, setPage] = useState(1);
 
-  const [subscription, setSubscription] = useState(() => loadSubscription());
-  const [appliedIds, setAppliedIds] = useState(() => new Set(loadApplications().map((a) => a.jobId)));
+  const [subscription, setSubscription] = useState(null);
+  const [appliedIds, setAppliedIds] = useState(() => new Set());
+  const [siteConfig, setSiteConfig] = useState({
+    paymentProvider: 'demo',
+    monthlyPrice: '$9/mo',
+    supportEmail: 'support@remot1va.com'
+  });
+  const [checkoutBanner, setCheckoutBanner] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get('checkout');
+    return q === 'success' || q === 'cancelled' ? q : '';
+  });
 
   const [legalDoc, setLegalDoc] = useState(null);
   const [subModalOpen, setSubModalOpen] = useState(false);
@@ -65,6 +69,25 @@ export default function App() {
   const [applyJob, setApplyJob] = useState(null);
 
   const [cookieVisible, setCookieVisible] = useState(() => !getCookie('remot1va_cookie_consent'));
+
+  async function refreshJobs() {
+    try {
+      const list = await api.getJobs();
+      setJobs(list);
+    } catch {}
+  }
+
+  useEffect(() => {
+    refreshJobs();
+    api
+      .getAccess()
+      .then((res) => {
+        if (res.subscriber?.active) setSubscription(res.subscriber);
+        if (Array.isArray(res.appliedIds)) setAppliedIds(new Set(res.appliedIds));
+        if (res.config) setSiteConfig(res.config);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const onHash = () => {
@@ -148,9 +171,9 @@ export default function App() {
     setApplyJob(job);
   }
 
-  function handleSubscriptionActivated(email) {
-    const sub = activateSubscription(email);
+  function handleSubscriptionActivated(sub, ids = []) {
     setSubscription(sub);
+    if (ids.length) setAppliedIds(new Set(ids));
     setSubModalOpen(false);
     if (pendingApplyJob) {
       setApplyJob(pendingApplyJob);
@@ -158,22 +181,14 @@ export default function App() {
     }
   }
 
-  function handleSignOutAccess() {
-    clearSubscription();
+  async function handleSignOutAccess() {
+    await api.logoutSubscriber();
     setSubscription(null);
   }
 
-  function handleSubmitApplication(payload) {
-    submitApplication(payload);
+  async function handleSubmitApplication(payload) {
+    await api.submitApplication(payload);
     setAppliedIds((prev) => new Set([...prev, payload.jobId]));
-  }
-
-  function handleSaveJobs(nextJobs) {
-    setJobs(saveJobs(nextJobs));
-  }
-
-  function handleResetJobs() {
-    setJobs(resetJobsToSeed());
   }
 
   return (
@@ -240,16 +255,32 @@ export default function App() {
         </div>
       </header>
 
+      {checkoutBanner && (
+        <div className="container">
+          <div className={`status-banner ${checkoutBanner === 'success' ? 'status-banner-ok' : ''}`}>
+            <span>
+              {checkoutBanner === 'success'
+                ? 'Payment received! Your monthly pass will activate automatically within a few seconds.'
+                : 'Checkout was cancelled. You can unlock job applications anytime.'}
+            </span>
+            <button type="button" className="text-link" onClick={() => setCheckoutBanner('')}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {route.page === 'admin' ? (
         <AdminPortal
           jobs={jobs}
-          onSaveJobs={handleSaveJobs}
-          onResetJobs={handleResetJobs}
+          onRefreshJobs={refreshJobs}
           onBackHome={() => navigate('#/')}
         />
       ) : route.page === 'legal' ? (
         <LegalPage
           docKey={route.doc}
+          supportEmail={siteConfig.supportEmail}
+          monthlyPrice={siteConfig.monthlyPrice}
           onBackHome={() => navigate('#/')}
           onNavigate={navigate}
         />
@@ -575,6 +606,8 @@ export default function App() {
 
       <SubscribeModal
         open={subModalOpen}
+        paymentProvider={siteConfig.paymentProvider}
+        monthlyPrice={siteConfig.monthlyPrice}
         onClose={() => {
           setSubModalOpen(false);
           setPendingApplyJob(null);

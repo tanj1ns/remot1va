@@ -27,7 +27,7 @@ export default function ApplyModal({ job, subscriberEmail, onClose, onSubmit }) 
 
   if (!job) return null;
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (website.trim() !== '') {
       setSent(true);
@@ -54,16 +54,22 @@ export default function ApplyModal({ job, subscriberEmail, onClose, onSubmit }) 
       return;
     }
 
-    onSubmit({
-      jobId: job.id,
-      jobTitle: job.title,
-      company: job.company,
-      name,
-      email,
-      contact,
-      note
-    });
-    setSent(true);
+    setError('');
+    try {
+      await onSubmit({
+        jobId: job.id,
+        jobTitle: job.title,
+        company: job.company,
+        name,
+        email,
+        contact,
+        note,
+        website
+      });
+      setSent(true);
+    } catch (err) {
+      setError(err.message || 'Unable to submit application.');
+    }
   }
 
   return (

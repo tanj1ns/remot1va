@@ -13,6 +13,9 @@ export default defineConfig({
     target: 'es2020'
   },
   server: {
-    port: 5176
+    port: 5176,
+    proxy: {
+      '/api': 'http://127.0.0.1:4003'
+    }
   }
 });

@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "start": "node server/index.js",
+    "test": "node scripts/test-server.js",
     "publish": "node scripts/publish-gh-pages.js"
   },
   "dependencies": {

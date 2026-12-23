@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Plus, Pencil, Trash2, Eye, EyeOff, LogOut, RotateCcw, Lock } from 'lucide-react';
 import { CATEGORIES } from '../data/jobs';
-import { isAdminAuthed, loginAdmin, logoutAdmin, loadApplications } from '../utils/store';
+import { api } from '../utils/api';
 
 const EMPTY_FORM = {
   id: '',
@@ -19,8 +19,9 @@ const EMPTY_FORM = {
   status: 'active'
 };
 
-export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome }) {
-  const [authed, setAuthed] = useState(() => isAdminAuthed());
+export default function AdminPortal({ jobs, onRefreshJobs, onBackHome }) {
+  const [authed, setAuthed] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -29,17 +30,48 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState('');
-  const [applications, setApplications] = useState(() => loadApplications());
+  const [saving, setSaving] = useState(false);
+
+  const [applications, setApplications] = useState([]);
+  const [subscribers, setSubscribers] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .adminMe()
+      .then((ok) => {
+        if (!active) return;
+        setAuthed(ok);
+        if (ok) {
+          onRefreshJobs();
+          loadAdminLists();
+        }
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function loadAdminLists() {
+    try {
+      const [apps, subs] = await Promise.all([api.adminGetApplications(), api.adminGetSubscribers()]);
+      setApplications(apps);
+      setSubscribers(subs);
+    } catch {}
+  }
 
   async function handleLogin(e) {
     e.preventDefault();
     setAuthError('');
     setAuthLoading(true);
     try {
-      await loginAdmin(password);
+      await api.adminLogin(password);
       setAuthed(true);
       setPassword('');
-      setApplications(loadApplications());
+      await Promise.all([onRefreshJobs(), loadAdminLists()]);
     } catch (err) {
       setAuthError(err.message || 'Sign-in failed.');
     } finally {
@@ -47,8 +79,8 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
     }
   }
 
-  function handleLogout() {
-    logoutAdmin();
+  async function handleLogout() {
+    await api.adminLogout();
     setAuthed(false);
   }
 
@@ -86,8 +118,9 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
       .slice(0, 12);
   }
 
-  function handleSaveJob(e) {
+  async function handleSaveJob(e) {
     e.preventDefault();
+    setFormError('');
     const title = form.title.trim();
     const company = form.company.trim();
     const pay = form.pay.trim();
@@ -98,8 +131,7 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
       return;
     }
 
-    const record = {
-      id: editing === 'new' ? `job-${Date.now()}` : form.id,
+    const payload = {
       title: title.slice(0, 100),
       company: company.slice(0, 80),
       category: form.category,
@@ -107,10 +139,6 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
       schedule: form.schedule.trim().slice(0, 40) || 'Full-time',
       pay: pay.slice(0, 32),
       experience: form.experience.trim().slice(0, 32) || 'No experience',
-      postedAt:
-        editing === 'new'
-          ? new Date().toISOString().slice(0, 10)
-          : jobs.find((j) => j.id === form.id)?.postedAt || new Date().toISOString().slice(0, 10),
       status: form.status,
       summary: summary.slice(0, 500),
       responsibilities: parseLines(form.responsibilitiesText),
@@ -118,25 +146,46 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
       perks: parseLines(form.perksText)
     };
 
-    const next =
-      editing === 'new'
-        ? [record, ...jobs]
-        : jobs.map((j) => (j.id === record.id ? record : j));
-
-    onSaveJobs(next);
-    setEditing(null);
+    setSaving(true);
+    try {
+      if (editing === 'new') {
+        await api.adminCreateJob(payload);
+      } else {
+        await api.adminUpdateJob(form.id, payload);
+      }
+      await onRefreshJobs();
+      setEditing(null);
+    } catch (err) {
+      setFormError(err.message || 'Unable to save job.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function toggleStatus(id) {
-    onSaveJobs(
-      jobs.map((j) =>
-        j.id === id ? { ...j, status: j.status === 'hidden' ? 'active' : 'hidden' } : j
-      )
+  async function toggleStatus(job) {
+    await api.adminUpdateJob(job.id, {
+      status: job.status === 'hidden' ? 'active' : 'hidden'
+    });
+    await onRefreshJobs();
+  }
+
+  async function deleteJob(id) {
+    await api.adminDeleteJob(id);
+    await onRefreshJobs();
+  }
+
+  async function toggleSubscriber(sub) {
+    const next = sub.status === 'active' ? 'inactive' : 'active';
+    await api.adminSetSubscriberStatus(sub.id, next);
+    await loadAdminLists();
+  }
+
+  if (checking) {
+    return (
+      <main className="container admin-login-wrap">
+        <p className="muted">Loading admin portal…</p>
+      </main>
     );
-  }
-
-  function deleteJob(id) {
-    onSaveJobs(jobs.filter((j) => j.id !== id));
   }
 
   if (!authed) {
@@ -183,9 +232,19 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
           <h1>Remot1va Admin</h1>
         </div>
         <div className="admin-topbar-actions">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onResetJobs} title="Restore default listings">
-            <RotateCcw size={15} /> Reset demo data
-          </button>
+          {api.isStaticMode() && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                await api.adminResetStaticJobs();
+                await onRefreshJobs();
+              }}
+              title="Restore default listings"
+            >
+              <RotateCcw size={15} /> Reset demo data
+            </button>
+          )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={handleLogout}>
             <LogOut size={15} /> Sign out
           </button>
@@ -204,11 +263,21 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
           type="button"
           className={`pill ${tab === 'apps' ? 'pill-active' : ''}`}
           onClick={() => {
-            setApplications(loadApplications());
+            loadAdminLists();
             setTab('apps');
           }}
         >
           Applications ({applications.length})
+        </button>
+        <button
+          type="button"
+          className={`pill ${tab === 'subs' ? 'pill-active' : ''}`}
+          onClick={() => {
+            loadAdminLists();
+            setTab('subs');
+          }}
+        >
+          Subscribers ({subscribers.length})
         </button>
       </div>
 
@@ -329,8 +398,8 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
               {formError && <p className="form-error" role="alert">{formError}</p>}
 
               <div className="admin-editor-foot">
-                <button type="submit" className="btn btn-primary">
-                  Save Listing
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save Listing'}
                 </button>
               </div>
             </form>
@@ -357,7 +426,7 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
                       <button
                         type="button"
                         className="icon-btn"
-                        onClick={() => toggleStatus(job.id)}
+                        onClick={() => toggleStatus(job)}
                         title={job.status === 'hidden' ? 'Show job' : 'Hide job'}
                         aria-label={job.status === 'hidden' ? 'Show job' : 'Hide job'}
                       >
@@ -401,9 +470,40 @@ export default function AdminPortal({ jobs, onSaveJobs, onResetJobs, onBackHome 
                   <div className="admin-row-main">
                     <strong>{app.name} — {app.jobTitle}</strong>
                     <span className="muted">
-                      {app.email} · {app.contact} · <span className="mono">{app.createdAt.slice(0, 10)}</span>
+                      {app.email} · {app.contact} · <span className="mono">{String(app.createdAt || '').slice(0, 10)}</span>
                     </span>
                     {app.note && <p className="app-note">{app.note}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'subs' && (
+        <div className="admin-list-wrap">
+          {subscribers.length === 0 ? (
+            <p className="empty-state">No subscribers yet.</p>
+          ) : (
+            <div className="admin-table">
+              {subscribers.map((sub) => (
+                <div key={sub.id} className="admin-row">
+                  <div className="admin-row-main">
+                    <strong>{sub.email}</strong>
+                    <span className="muted">
+                      Status: <strong>{sub.status}</strong> · Provider: {sub.provider}
+                      {sub.renewsAt ? ` · Renews ${sub.renewsAt}` : ''}
+                    </span>
+                  </div>
+                  <div className="admin-row-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => toggleSubscriber(sub)}
+                    >
+                      {sub.status === 'active' ? 'Revoke' : 'Activate'}
+                    </button>
                   </div>
                 </div>
               ))}
